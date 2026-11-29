@@ -317,7 +317,7 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
               <label htmlFor="scan-order-number">Order number</label>
               <div className="scan-order-input-row">
                 <input ref={orderInputRef} id="scan-order-number" name="order_number" value={orderNumber} onChange={(event) => changeOrderNumber(event.target.value)} placeholder="Enter order number" maxLength={64} disabled={submitting} required />
-                <button type="submit" className="scan-order-submit" disabled={submitting || !orderNumber.trim()}>{lookingUp ? 'Loading order…' : submitting ? 'Starting scan…' : 'Start scan'}</button>
+                <button type="submit" className="scan-order-submit" disabled={submitting || !orderNumber.trim()}>{lookingUp ? 'Loading order…' : submitting ? 'Starting scan…' : 'Start Scan'}</button>
               </div>
               <div className="scan-order-keypad" role="group" aria-label="Order number keypad">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit) => (
@@ -342,8 +342,8 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
                   <div><span>Expected weight</span><strong>{formatWeight(selectedProduct.expected_weight_g)}</strong></div>
                   <div><span>Tolerance</span><strong>{Number.isFinite(selectedProduct.weight_tolerance_percent) ? `${selectedProduct.weight_tolerance_percent}%` : 'Not available'}</strong></div>
                 </div>
-              ) : <p className="scan-order-help">Products enrolled in Product Catalog appear here.</p>}
-              <button type="submit" className="scan-order-submit scan-product-submit" disabled={submitting || !selectedProductId}>{submitting ? 'Starting scan…' : 'Start product scan'}</button>
+              ) : <p className="scan-order-help">Products added through Enroll Product appear here.</p>}
+              <button type="submit" className="scan-order-submit scan-product-submit" disabled={submitting || !selectedProductId}>{submitting ? 'Starting scan…' : 'Start Scan'}</button>
               {productsError ? <p className="scan-error" role="alert">{productsError}</p> : null}
               <p className="scan-product-disclaimer">This inspection compares the item with a saved product, but it is not connected to a customer order or refund.</p>
             </>

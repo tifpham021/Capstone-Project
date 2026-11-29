@@ -322,7 +322,7 @@ function Workstation({ session, onSignOut }) {
               type="button"
               onClick={() => setScreen('objects')}
             >
-              Product Catalog
+              Enroll Product
             </button>
             <button
               className={screen === 'account' ? 'nav-link active' : 'nav-link'}

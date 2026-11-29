@@ -6,8 +6,8 @@ export default function ObjectWorkflow({ onInspectProduct }) {
     <main id="main" className="obj-page obj-workflow-page">
       <header className="obj-heading obj-workflow-heading">
         <div>
-          <h1>Product catalog</h1>
-          <p>Enroll a genuine product and save reusable reference images and weight data.</p>
+          <h1>Enroll a product</h1>
+          <p>Add a genuine product’s reference images, expected weight, and identifying information.</p>
         </div>
       </header>
       <EnrollObject embedded onScanObject={onInspectProduct} />

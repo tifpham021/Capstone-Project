@@ -101,7 +101,7 @@ export default function ScanObject({ initialProductId, embedded = false }) {
             </select>
             <small>Choosing the expected object is faster and more accurate than auto-identify.</small>
           </label>
-          {noProducts ? <p className="obj-note">No products are enrolled yet. Add one in <strong>Product Catalog</strong> first.</p> : null}
+          {noProducts ? <p className="obj-note">No products are enrolled yet. Add one through <strong>Enroll Product</strong> first.</p> : null}
           {loadError ? <p className="obj-error" role="alert">{loadError}</p> : null}
 
           {photo ? (

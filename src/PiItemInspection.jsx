@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { artifactUrl, scanRequest } from './scanApi.js'
 import useProducts from './useProducts.js'
+import ScanLoadingOverlay from './ScanLoadingOverlay.jsx'
 import './PiItemInspection.css'
 import './OrderScan.css'
 
@@ -351,6 +352,7 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
         </form>
         {orderError && <p className="scan-error" role="alert">{orderError}</p>}
       </dialog>
+      <ScanLoadingOverlay open={pending && !dialogOpen} />
     </>
   )
 }

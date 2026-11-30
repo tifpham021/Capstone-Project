@@ -64,7 +64,7 @@ the Pi's Vite process forwards API requests to `127.0.0.1:8000`.
 1. **Scan item** opens a modal. Enter **1** and submit with **Scan item** or Enter.
 2. Submission uses `GET /v1/cameras/orders/1` to load the black iPhone 15, its reference count and **171 g** expected weight.
 3. A valid order immediately posts `{"order_number":"1"}` to `/v1/cameras/scan`; the Pi captures fresh frames. There is no separate lookup/confirmation step. An unknown order stays in the modal with an error and does not capture.
-4. The worker compares each view against `iphone-15` references and takes one simulated weight reading for the entire scan.
+4. The worker compares each view against `iphone-15` references and takes one calibrated HX711 weight reading for the entire scan.
 5. The frontend polls `/v1/cameras/scans/{scan_id}` and renders the reference/boxed return image, weight difference and combined check result. The review screen retains the same reading.
 
 The backend automatically creates `orders.sqlite3` inside `RETURNSCAN_DATA_DIR`
@@ -74,7 +74,9 @@ reference is enrolled automatically; see [sample attribution](samples/README.md)
 Replace that photo with your own verified reference using the enrollment routes
 or `backend/enroll_iphone15.py`.
 
-The **demo** sensor alternates between the expected weight ±5% on odd scans
+For hardware setup and calibration, see [HX711 scale on Raspberry Pi 5](#hx711-scale-on-raspberry-pi-5).
+
+With `RETURNSCAN_WEIGHT_SENSOR=demo`, the **demo** sensor alternates between the expected weight ±5% on odd scans
 and half the expected weight ±5% on even scans. For 171 g, those ranges are
 **162.45–179.55 g** and approximately **81.22–89.78 g**, respectively.
 The scan counter stays in backend memory and resets on startup. The weight
@@ -145,3 +147,59 @@ npm run build
 Camera tests use fake Picamera2 devices to cover one/two-camera capture and
 missing-camera fallback. Provider tests cover the real request schema, flags,
 boxes, PNG delivery and API failure behavior without spending API credits.
+
+### HX711 scale on Raspberry Pi 5
+
+Wire VCC to 3.3 V (physical 1), GND to ground (6), DT to BCM GPIO 5
+(29), and SCK to BCM GPIO 6 (31). Connect the load cell to the HX711's
+bridge inputs according to the load cell's documentation.
+
+Install `python -m pip install -r backend/requirements-pi.txt` in the backend
+virtual environment. Run the backend with camera mode enabled and the backend
+`.env` loaded, for example:
+
+```sh
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --env-file backend/.env
+```
+
+Set `RETURNSCAN_CAMERAS_ENABLED=1` and `RETURNSCAN_WEIGHT_SENSOR=hx711` in
+`backend/.env`. The default scale is now HX711; simulated scans require an
+explicit `RETURNSCAN_WEIGHT_SENSOR=demo`. No simulated fallback occurs when
+hardware fails. RP1 gpiochip detection accommodates different Pi OS kernels;
+if detection fails, use `gpiodetect` and set `RETURNSCAN_HX711_CHIP` to the
+number whose label is `pinctrl-rp1`. Run one backend worker so only one process
+owns the scale GPIO pins. The backend user needs GPIO device access.
+
+Calibrate before inspecting products:
+
+1. Leave `RETURNSCAN_HX711_COUNTS_PER_GRAM=0`, restart, and open the Pi
+   inspection UI. The live scale shows raw ADC counts until calibrated.
+2. With the platform empty, press **Tare empty scale**. Record its Zero value.
+3. Place an accurately known mass on the platform and wait for readings to
+   settle. Compute `(loaded raw - empty Zero) / known mass in grams`.
+4. Set `RETURNSCAN_HX711_COUNTS_PER_GRAM` to that value (it may be negative)
+   and `RETURNSCAN_HX711_OFFSET` to the empty Zero value. Restart the backend,
+   remove the mass, tare again, and verify using the known mass.
+
+Tare is kept in memory until the backend restarts; the configured offset is
+used on the next startup. Do not tare with an item on the platform. Live
+readings use five-sample medians and can show negative values near zero.
+Inspections require a positive calibrated weight. Keep the item still during
+capture; the scan retains its own weight reading and applies the product/order
+tolerance. A mismatch requests review; a missing/uncalibrated sensor makes an
+otherwise matching scan inconclusive and displays the weight error. Products
+without an expected weight continue to receive visual-only checks.
+
+`GET /v1/weight` returns raw counts, zero offset, calibration state, and grams;
+`POST /v1/weight/tare` zeros the empty platform. Both use the same API protection
+as camera routes. GPIO reads are serialized with scan measurements. Clock
+interruptions, timeouts, and ADC saturation produce explicit errors; if clock
+errors recur under inference load, reduce Pi CPU load before retrying.
+
+During **Enroll a product**, tare the empty platform, place the genuine product
+on it, and select **Record weight from scale**. The captured reading fills the
+expected weight field; **Enroll** saves that reading with the reference photos
+and tolerance. Selecting **Inspect this product** then compares new measurements
+against this saved baseline. Live readings never overwrite the baseline.
+Re-enrollment can record and save a replacement reference weight. Manual entry
+remains available when the reference weight is already known.

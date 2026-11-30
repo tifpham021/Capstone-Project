@@ -88,6 +88,8 @@ def create_app(settings: Settings | None = None, service=None, session_factory=N
         finally:
             if monitor is not None:
                 await run_in_threadpool(monitor.stop)
+                if hasattr(monitor.weight_sensor, "close"):
+                    await run_in_threadpool(monitor.weight_sensor.close)
             client = getattr(service, "client", None)
             if client is not None and hasattr(client, "close"):
                 client.close()
@@ -152,6 +154,26 @@ def create_app(settings: Settings | None = None, service=None, session_factory=N
     def camera_status():
         monitor = getattr(app.state, "camera_monitor", None)
         return monitor.snapshot() if monitor else {"enabled": False, "status": "disabled"}
+
+    @app.get("/v1/weight", dependencies=protected)
+    def live_weight():
+        monitor = getattr(app.state, "camera_monitor", None)
+        if monitor is None:
+            raise ServiceError("Enable cameras to use the station scale", 503)
+        sensor = monitor.weight_sensor
+        if not hasattr(sensor, "reading"):
+            return {"sensor_mode": "demo", "measured_weight_g": None,
+                    "error": "Demo scale enabled; no live hardware reading"}
+        return sensor.reading()
+
+    @app.post("/v1/weight/tare", dependencies=protected)
+    def tare_weight():
+        monitor = getattr(app.state, "camera_monitor", None)
+        if monitor is None or not hasattr(monitor.weight_sensor, "reading"):
+            raise ServiceError("HX711 scale is not enabled", 503)
+        if monitor.busy or monitor.pending_scan:
+            raise ServiceError("Wait for the scan to finish before taring", 409)
+        return monitor.weight_sensor.reading(tare=True)
 
     @app.get("/v1/cameras/orders/{order_number}", dependencies=protected)
     def get_camera_order(order_number: str) -> CameraOrder:

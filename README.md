@@ -85,7 +85,7 @@ blue version of the bottle still scored 99% (see
 
 | Mode | Browser URL | Workflow |
 | --- | --- | --- |
-| Pi station (default) | `?ui=pi` | 1024×600 layout, order keypad, direct Pi camera capture, visual findings and simulated weight |
+| Pi station (default) | `?ui=pi` | 1024×600 layout, order keypad, direct Pi camera capture, visual findings and live HX711 weight |
 | Touchscreen | `?ui=touch` | Main's browser-camera and barcode flow with records lookup |
 | Desktop | `?ui=desktop` | Main's workstation flow with photo uploads, weight entry and saved decisions |
 

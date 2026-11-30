@@ -81,8 +81,8 @@ function ReviewDecision({ scan, returnCase, onBack, onSubmitDecision, reviewerNa
   const visualReady = Boolean(verification)
   const weightReady = Boolean(weight)
   const visualNeedsReview = visualReady && visualDecision !== 'consistent'
-  const weightNeedsReview = weightReady && !weight.within_tolerance
-  const firstWarning = verification?.warnings?.[0]
+  const weightNeedsReview = Boolean(scan?.weight_error) || (weightReady && !weight.within_tolerance)
+  const firstWarning = scan?.weight_error || verification?.warnings?.[0]
     || (visualNeedsReview ? verification?.reasons?.[0] : '')
     || (weightNeedsReview ? 'Measured weight is outside the expected tolerance.' : '')
   const reviewerCheck = firstWarning || 'Verify the item markings before approving.'
@@ -162,7 +162,7 @@ function ReviewDecision({ scan, returnCase, onBack, onSubmitDecision, reviewerNa
                 <section className={`review-result-row ${evidenceTone(weightReady, weightNeedsReview)}`}>
                   <i aria-hidden="true">{weightReady ? (weightNeedsReview ? '!' : '✓') : '—'}</i>
                   <div>
-                    <span>Weight check</span>
+                    <span>{scan?.weight_error ? `Weight unavailable: ${scan.weight_error}` : 'Weight check'}</span>
                     <strong>{formatKilograms(weight?.expected_weight_g)} → {formatKilograms(weight?.measured_weight_g)}</strong>
                   </div>
                   <b>{Number.isFinite(weight?.difference_g) ? `${weight.difference_g >= 0 ? '+' : ''}${(weight.difference_g / 1000).toFixed(3)} kg` : 'Not available'}</b>

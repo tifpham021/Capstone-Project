@@ -52,6 +52,42 @@ function ScanProgress({ activeStage }) {
 
 export default function ItemInspection({ onBack, onContinue, scan, onScanChange, initialProductId = null }) {
   const [submitting, setSubmitting] = useState(false)
+  const [liveWeight, setLiveWeight] = useState(null)
+  const [scaleError, setScaleError] = useState('')
+  const [taring, setTaring] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer
+    async function pollWeight() {
+      try {
+        const reading = await scanRequest('/v1/weight', { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setLiveWeight(reading)
+        setScaleError(reading.error || '')
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setLiveWeight(null)
+        setScaleError(err.message)
+      }
+      timer = setTimeout(pollWeight, 1000)
+    }
+    pollWeight()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [])
+
+  async function tareScale() {
+    setTaring(true)
+    try {
+      const reading = await scanRequest('/v1/weight/tare', { method: 'POST' })
+      setLiveWeight(reading)
+      setScaleError(reading.error || '')
+    } catch (err) {
+      setScaleError(err.message)
+    } finally {
+      setTaring(false)
+    }
+  }
   const [error, setError] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [orderNumber, setOrderNumber] = useState('')
@@ -263,6 +299,15 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
               )}
             </section>
 
+            <section className="desktop-order-summary loaded" aria-label="Live scale">
+              <h3>Live scale {liveWeight?.sensor_mode === 'demo' ? '(demo)' : '(HX711)'}</h3>
+              <p aria-live="polite">{scaleError || formatWeight(liveWeight?.measured_weight_g)}</p>
+              {liveWeight?.raw != null && !liveWeight.calibrated && <p>Raw: {liveWeight.raw} · Zero: {liveWeight.offset}</p>}
+              <button type="button" onClick={tareScale} disabled={busy || taring || liveWeight?.sensor_mode !== 'hx711'}>{taring ? 'Zeroing…' : 'Tare empty scale'}</button>
+              <small>Remove the item before taring. Scan results keep the weight measured at capture.</small>
+            </section>
+            {scan?.weight_error && <p role="alert">Weight check unavailable: {scan.weight_error}</p>}
+
             <button type="button" className="desktop-scan-button" disabled={busy} onClick={openOrderDialog}>
               <span aria-hidden="true">{complete ? '↻' : '⌁'}</span>
               {busy ? 'Scanning item…' : complete ? 'Scan again' : 'Scan item'}
@@ -280,15 +325,15 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
             <div className="desktop-analysis-checks">
               <div className={complete && scan?.weight ? (scan.weight.within_tolerance ? 'pass' : 'review') : ''}>
                 <span aria-hidden="true">{complete && scan?.weight ? (scan.weight.within_tolerance ? '✓' : '!') : '—'}</span>
-                <p><strong>Weight</strong><small>{complete && scan?.weight ? `${formatWeight(scan.weight.measured_weight_g)} · ${scan.weight.within_tolerance ? 'Within tolerance' : 'Outside tolerance'}` : 'Waiting for scan'}</small></p>
+                <p><strong>Weight</strong><small>{complete && scan?.weight ? `${formatWeight(scan.weight.measured_weight_g)} · ${scan.weight.within_tolerance ? 'Within tolerance' : 'Outside tolerance'}` : scan?.weight_error || 'Waiting for scan'}</small></p>
               </div>
               <div className={complete && visualDecision ? (visualDecision === 'consistent' ? 'pass' : 'review') : ''}>
                 <span aria-hidden="true">{complete && visualDecision ? (visualDecision === 'consistent' ? '✓' : '!') : '—'}</span>
-                <p><strong>Visual match</strong><small>{complete && visualDecision ? decisionLabel(visualDecision) : 'Waiting for scan'}</small></p>
+                <p><strong>Visual match</strong><small>{complete && visualDecision ? decisionLabel(visualDecision) : scan?.weight_error || 'Waiting for scan'}</small></p>
               </div>
               <div className={complete && photoCount ? 'pass' : ''}>
                 <span aria-hidden="true">{complete && photoCount ? '✓' : '—'}</span>
-                <p><strong>Camera capture</strong><small>{complete && photoCount ? `${photoCount} view${photoCount === 1 ? '' : 's'} saved` : 'Waiting for scan'}</small></p>
+                <p><strong>Camera capture</strong><small>{complete && photoCount ? `${photoCount} view${photoCount === 1 ? '' : 's'} saved` : scan?.weight_error || 'Waiting for scan'}</small></p>
               </div>
             </div>
             {(error || scan?.error) && <p className="scan-error desktop-inline-error" role="alert">{error || scan.error}</p>}

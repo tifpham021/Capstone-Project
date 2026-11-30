@@ -1,0 +1,2 @@
+# Optional HX711 GPIO access on Raspberry Pi 5.
+lgpio>=0.2.2,<1

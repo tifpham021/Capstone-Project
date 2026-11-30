@@ -143,8 +143,8 @@ class CameraScanTests(unittest.TestCase):
                     raise RuntimeError("unavailable")
 
             def capture_array(self, stream):
-                frame = np.full((960, 1280, 3), 150, dtype=np.uint8)
-                frame[580:700, 520:760] = 40 + 190 * self.number
+                frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
+                frame[120:240, 800:1040] = 40 + 190 * self.number
                 return frame
 
             def close(self):
@@ -166,6 +166,7 @@ class CameraScanTests(unittest.TestCase):
                     "RETURNSCAN_CAMERA_AUTO_SCAN": "0",
                     "RETURNSCAN_CAMERA_INTERVAL_SECONDS": "0.02",
                     "RETURNSCAN_CAMERA_ADAPTIVE_ZOOM": "1",
+                    "RETURNSCAN_CAMERA_CROP_MODE": "black",
                 },
             ),
             patch.dict("sys.modules", {"picamera2": types.SimpleNamespace(Picamera2=Camera)}),
@@ -201,7 +202,7 @@ class CameraScanTests(unittest.TestCase):
                     self.assertAlmostEqual(
                         image[height // 2, width // 2].mean(), 40 + 190 * camera_id, delta=2
                     )
-                    self.assertAlmostEqual(image[0, 0].mean(), 150, delta=2)
+                    self.assertAlmostEqual(image[0, 0].mean(), 18, delta=2)
             finally:
                 release.set()
                 monitor.stop()

@@ -1,6 +1,6 @@
 # Live camera inspection backend
 
-This is the functional **Scan item** workflow on `local-ui-rectangle-alignment-pi-ui`.
+This is the functional **Scan item** workflow for the Raspberry Pi.
 The Pi's one/two-camera capture, stillness gate, job IDs and polling routes are
 preserved. GPT-6 Luna (reasoning off) is now the default decision engine.
 All Luna API requests use `service_tier: "priority"` to request Fast mode.
@@ -8,7 +8,6 @@ All Luna API requests use `service_tier: "priority"` to request Fast mode.
 ## Pi setup
 
 ```bash
-git switch local-ui-rectangle-alignment-pi-ui
 git pull --ff-only
 python -m pip install -r backend/requirements.txt
 # Keep the camera settings in backend/.env and add:
@@ -20,14 +19,22 @@ RETURNSCAN_CAMERAS_ENABLED=1 RETURNSCAN_CAMERA_AUTO_SCAN=0 \
 python -m uvicorn backend.main:app --env-file backend/.env --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Pi inspection images use an adaptive crop around the central product by default.
-The detector is tuned to dark/white products on the current metal table. It adds
-padding and preserves the full frame when no suitable object is found. Crops
-retain native resolution; the same cropped view is sent to Luna and displayed
-with its box overlays. Uploads and references are unaffected. Stillness detection
-continues to observe the full frame. Set `RETURNSCAN_CAMERA_ADAPTIVE_ZOOM=0` to
-disable cropping, then restart the backend. This replaces the former fixed
-`RETURNSCAN_CAMERA_ZOOM` setting, which is no longer used.
+Pi capture uses adaptive cropping for a matte black tray by default. Leave a
+visible strip of the black surround at the edges of each camera view. The crop
+estimates the tray color and noise from those pixels in each capture, then
+bounds the foreground across the whole frame, including distinct pieces. It
+keeps the full frame if the border is unsuitable, the foreground has too little
+contrast, or a foreground component touches the image edge.
+
+This needs no empty-tray capture and works independently of the product
+reference. The reference may show the product in a different position or from
+a different camera. Crops retain native pixels and use the same framing in the
+verifier and its overlays. Browser uploads and reference enrollment use their
+own original framing. Stillness detection continues to use the full frame.
+
+Set `RETURNSCAN_CAMERA_CROP_MODE=metal` for the previous metal-table crop, or
+`RETURNSCAN_CAMERA_ADAPTIVE_ZOOM=0` to disable all cropping. Restart the backend
+after changing either setting.
 
 Camera setup remains `RETURNSCAN_CAMERAS_ENABLED=1`, `RETURNSCAN_CAMERA_IDS=0,1`
 (or a single ID), `RETURNSCAN_CAMERA_PRODUCT_ID=<enrolled product ID>`, and

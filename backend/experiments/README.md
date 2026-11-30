@@ -34,8 +34,9 @@ A local-contrast morphology alternative took about 2–3 ms with a rectangular
 kernel but frequently selected reflections/shadows. An elliptical kernel took
 about 36 ms and was rejected.
 
-The trial now uses the same detector as the live Pi pipeline in
-`backend/camera_crop.py`. Adaptive cropping replaces fixed 2x zoom before
+The trial uses the metal-table detector in `backend/camera_crop.py`, which
+the live Pi pipeline can select with `RETURNSCAN_CAMERA_CROP_MODE=metal`.
+Adaptive cropping replaces fixed 2x zoom before
 verification, so Luna and frontend artifacts share the same framing. Disable
 it with `RETURNSCAN_CAMERA_ADAPTIVE_ZOOM=0`. The offline script itself does
 not mutate the live pipeline or saved results.

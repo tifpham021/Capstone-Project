@@ -221,8 +221,8 @@ def test_camera_crop_is_same_framing_in_provider_and_display(setup):
     client, service, state = setup
     enroll(client)
     state["assessment"] = assessment(True)
-    frame = np.full((960, 1280, 3), 150, dtype=np.uint8)
-    frame[580:700, 520:760] = 40
+    frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
+    frame[120:240, 800:1040] = 130
     crop = adaptive_crop(frame)
     ok, encoded = cv2.imencode(".jpg", crop)
     assert ok

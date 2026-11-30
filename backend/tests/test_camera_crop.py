@@ -1,8 +1,8 @@
-"""Exercise crop coverage and conservative fallback on synthetic table scenes."""
+"""Exercise crop coverage and conservative fallback on synthetic tray scenes."""
 
 import numpy as np
 import pytest
-from backend.camera_crop import adaptive_crop, object_bounds
+from backend.camera_crop import adaptive_crop, black_tray_bounds, object_bounds
 
 
 @pytest.mark.parametrize("value", [40, 230])
@@ -12,22 +12,22 @@ def test_central_product_coverage_with_padding(value):
     x0, y0, x1, y1 = object_bounds(frame)
     assert 0 < x0 < 500 < 780 < x1 < 1280
     assert 0 < y0 < 560 < 720 < y1 < 960
-    crop = adaptive_crop(frame)
+    crop = adaptive_crop(frame, mode="metal")
     assert crop.shape == (y1 - y0, x1 - x0, 3)
     assert np.count_nonzero(crop[:, :, 0] == value) == 160 * 280
 
 
 def test_empty_table_and_boundary_object_keep_full_frame():
     frame = np.full((960, 1280, 3), 150, dtype=np.uint8)
-    assert adaptive_crop(frame) is frame
+    assert adaptive_crop(frame, mode="metal") is frame
     frame[850:960, 500:780] = 40
-    assert adaptive_crop(frame) is frame
+    assert adaptive_crop(frame, mode="metal") is frame
 
 
 def test_small_object_never_produces_undecodable_crop():
     frame = np.full((240, 320, 3), 150, dtype=np.uint8)
     frame[150:160, 155:165] = 230
-    crop = adaptive_crop(frame)
+    crop = adaptive_crop(frame, mode="metal")
     assert min(crop.shape[:2]) >= 64
 
 
@@ -63,3 +63,37 @@ def test_bright_product_touching_dark_table_scratch_still_gets_cropped():
     x0, y0, x1, y1 = bounds
     assert 0 < x0 < 552 < 596 < x1 < 1280
     assert y0 < 404 < 464 < y1
+
+
+@pytest.mark.parametrize("item_color", [(65, 65, 65), (5, 5, 210), (36, 32, 30)])
+def test_black_crop_preserves_native_pixels_for_off_center_products(item_color):
+    frame = np.full((961, 1283, 3), (22, 19, 18), dtype=np.uint8)
+    frame[80:245, 880:1110] = item_color
+    x0, y0, x1, y1 = black_tray_bounds(frame)
+    assert 0 < x0 < 880 and 1110 < x1 <= frame.shape[1]
+    assert 0 < y0 < 80 and 245 < y1 < frame.shape[0]
+    np.testing.assert_array_equal(adaptive_crop(frame), frame[y0:y1, x0:x1])
+
+
+def test_black_crop_keeps_detached_piece_and_dim_outline():
+    frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
+    frame[360:530, 300:560] = 24  # Dark body; the bright area is only part of it.
+    frame[400:510, 400:530] = 105
+    frame[600:620, 750:774] = 24  # Separate low-contrast piece.
+    x0, y0, x1, y1 = black_tray_bounds(frame)
+    assert 0 < x0 < 300 < 774 < x1 < frame.shape[1]
+    assert 0 < y0 < 360 < 620 < y1 < frame.shape[0]
+
+
+@pytest.mark.parametrize("scene", ["empty", "low contrast", "touching edge", "unstable border"])
+def test_black_crop_keeps_full_frame_when_foreground_is_uncertain(scene):
+    frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
+    if scene == "low contrast":
+        frame[360:530, 300:560] = 20
+    elif scene == "touching edge":
+        frame[260:410, :120] = 105
+        frame[480:650, 400:700] = 125
+    elif scene == "unstable border":
+        frame[:35, :] = 65
+        frame[480:650, 400:700] = 125
+    assert adaptive_crop(frame) is frame

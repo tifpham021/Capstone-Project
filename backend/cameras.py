@@ -12,6 +12,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+from backend.camera_crop import CROP_MODES, adaptive_crop
+
 LOG = logging.getLogger(__name__)
 
 
@@ -56,6 +58,9 @@ class CameraMonitor:
         self.settle = self._number("RETURNSCAN_CAMERA_SETTLE_SECONDS", 2.0)
         self.interval = self._number("RETURNSCAN_CAMERA_INTERVAL_SECONDS", 0.2)
         self.adaptive_zoom = os.getenv("RETURNSCAN_CAMERA_ADAPTIVE_ZOOM", "1") == "1"
+        self.crop_mode = os.getenv("RETURNSCAN_CAMERA_CROP_MODE", "black")
+        if self.adaptive_zoom and self.crop_mode not in CROP_MODES:
+            raise ValueError("RETURNSCAN_CAMERA_CROP_MODE must be black or metal")
         self.fraction = self._number("RETURNSCAN_CAMERA_MOTION_FRACTION", 0.015)
         if self.fraction >= 1:
             raise ValueError("Camera motion fraction must be less than 1")
@@ -272,11 +277,9 @@ class CameraMonitor:
                         images = []
                         for frame in frames:
                             if self.adaptive_zoom:
-                                from backend.camera_crop import adaptive_crop
-
                                 # The verifier saves this exact framing for the UI
                                 # and uses it for both Luna input and box overlays.
-                                frame = adaptive_crop(frame)
+                                frame = adaptive_crop(frame, mode=self.crop_mode)
                             ok, encoded = cv2.imencode(
                                 ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92]
                             )

@@ -1,8 +1,12 @@
-"""Fast camera-only crop for the current metal-table inspection station."""
+"""Conservative digital cropping for Pi camera frames."""
+
+from math import ceil, floor
+
+CROP_MODES = ("black", "metal")
 
 
 def object_bounds(im):
-    """Return a padded central-object box, or None to preserve the full view."""
+    """Return a padded central-object box for the legacy metal table."""
     import cv2
     import numpy as np
 
@@ -63,9 +67,73 @@ def object_bounds(im):
     return box
 
 
-def adaptive_crop(frame):
+def black_tray_bounds(frame):
+    """Estimate the tray color from the visible border and bound all foreground."""
+    import cv2
+    import numpy as np
+
+    height, width = frame.shape[:2]
+    if min(height, width) < 64:
+        return None
+    scale = min(1.0, 320 / max(height, width))
+    w, h = round(width * scale), round(height * scale)
+    if min(w, h) < 8:
+        return None
+    preview = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA)
+
+    # Samples come from the same capture, so black level and color cast are
+    # specific to this camera and exposure. The median tolerates sparse dirt.
+    strip = max(2, round(min(w, h) * 0.04))
+    border = np.concatenate(
+        [
+            preview[:strip].reshape(-1, 3),
+            preview[-strip:].reshape(-1, 3),
+            preview[strip:-strip, :strip].reshape(-1, 3),
+            preview[strip:-strip, -strip:].reshape(-1, 3),
+        ]
+    ).astype(np.int16)
+    background = np.rint(np.median(border, axis=0)).astype(np.int16)
+    border_delta = np.abs(border - background).max(axis=1)
+    noise = float(np.percentile(border_delta, 95))
+    if background.max() > 72 or noise > 18:
+        # A bright or uneven border is poor evidence for a black tray.
+        return None
+
+    delta = np.abs(preview.astype(np.int16) - background).max(axis=2)
+    weak_threshold = max(3, noise + 2)
+    strong_threshold = max(8, noise + 6)
+    mask = np.uint8(delta >= weak_threshold)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    areas = stats[:, cv2.CC_STAT_AREA]
+    strong = np.bincount(labels[delta >= strong_threshold], minlength=len(stats))
+    # Require one well-supported object, but preserve other plausible pieces
+    # even if they are dimmer than the main object.
+    if not np.any(strong[1:] >= max(12, w * h // 1000)):
+        return None
+    components = stats[1:][areas[1:] >= 6]
+    x, y, bw, bh = components[:, :4].T
+    left, top = int(x.min()), int(y.min())
+    right, bottom = int((x + bw).max()), int((y + bh).max())
+    if left == 0 or top == 0 or right >= w or bottom >= h:
+        return None
+    pad = max(12, ceil(max(right - left, bottom - top) * 0.25))
+    box = (
+        max(0, floor((left - pad) * width / w)),
+        max(0, floor((top - pad) * height / h)),
+        min(width, ceil((right + pad) * width / w)),
+        min(height, ceil((bottom + pad) * height / h)),
+    )
+    if min(box[2] - box[0], box[3] - box[1]) < 64 or box == (0, 0, width, height):
+        return None
+    return box
+
+
+def adaptive_crop(frame, *, mode="black"):
     """Keep native pixels and use the full frame when no safe crop is found."""
-    bounds = object_bounds(frame)
+    if mode not in CROP_MODES:
+        raise ValueError(f"Unknown camera crop mode: {mode}")
+    bounds = black_tray_bounds(frame) if mode == "black" else object_bounds(frame)
     if bounds is None:
         return frame
     x0, y0, x1, y1 = bounds

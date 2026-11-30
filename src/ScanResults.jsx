@@ -19,8 +19,9 @@ export default function ScanResults({ scan }) {
   if (!scan?.results) return null
   return (
     <div className="scan-results">
-      {scan.order && <section className="scan-order-comparison" aria-label="Order and weight comparison">
-        <div className="scan-summary"><div><span>Order {scan.order.order_number}</span><h3>{scan.order.product_name}</h3></div>
+      {scan.weight_error && <p className="scan-error" role="alert">Weight check unavailable: {scan.weight_error}</p>}
+      {(scan.order || scan.product) && <section className="scan-order-comparison" aria-label="Order and weight comparison">
+        <div className="scan-summary"><div><span>{scan.order ? `Order ${scan.order.order_number}` : 'Product inspection'}</span><h3>{(scan.order || scan.product).product_name}</h3></div>
           {scan.decision && <strong className={`scan-decision ${scan.decision}`}>{scan.decision === 'consistent' ? 'Image and weight checks consistent' : scan.decision === 'suspicious' ? 'Differences detected — review required' : 'Some checks are inconclusive'}</strong>}
         </div>
         {scan.weight && <>

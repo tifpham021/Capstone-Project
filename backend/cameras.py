@@ -45,9 +45,9 @@ class StillnessGate:
 class CameraMonitor:
     def __init__(self, verifier, weight_sensor=None):
         self.verifier = verifier
-        from backend.orders import DemoWeightSensor
+        from backend.weight import create_weight_sensor
 
-        self.weight_sensor = weight_sensor if weight_sensor is not None else DemoWeightSensor()
+        self.weight_sensor = weight_sensor if weight_sensor is not None else create_weight_sensor()
         self.ids = tuple(int(x) for x in os.getenv("RETURNSCAN_CAMERA_IDS", "0,1").split(","))
         if not 1 <= len(self.ids) <= 2 or len(set(self.ids)) != len(self.ids) or min(self.ids) < 0:
             raise ValueError(
@@ -133,7 +133,13 @@ class CameraMonitor:
 
         product_only = context is not None and context.get("inspection_mode") == "product"
         has_weight = context is not None and context.get("expected_weight_g") is not None
-        weight = self.weight_sensor.check(context) if has_weight else None
+        weight = None
+        weight_error = None
+        if has_weight:
+            try:
+                weight = self.weight_sensor.check(context)
+            except Exception as exc:
+                weight_error = str(exc)
         expected = context["product_id"] if context is not None else self.expected
         results = []
         for camera_id, image in zip(self.ids, images):
@@ -155,7 +161,10 @@ class CameraMonitor:
             "aggregation": "independent_images",
         }
         if context is not None:
-            completed.update(weight=weight, decision=combined_decision(results, weight))
+            decision = combined_decision(results, weight)
+            if weight_error and decision == "consistent":
+                decision = "inconclusive"
+            completed.update(weight=weight, weight_error=weight_error, decision=decision)
             completed["product" if product_only else "order"] = context
         return completed
 

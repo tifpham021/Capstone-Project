@@ -144,7 +144,12 @@ class CameraScanTests(unittest.TestCase):
 
             def capture_array(self, stream):
                 frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
-                frame[120:240, 800:1040] = 40 + 190 * self.number
+                if self.number == 1:
+                    frame[270:690, :155] = (0, 90, 230)
+                else:
+                    frame[:, :] = (5, 220, 100)
+                    frame[64:896, 176:1144] = 18
+                frame[168:288, 800:1040] = 40 + 190 * self.number
                 return frame
 
             def close(self):
@@ -167,6 +172,7 @@ class CameraScanTests(unittest.TestCase):
                     "RETURNSCAN_CAMERA_INTERVAL_SECONDS": "0.02",
                     "RETURNSCAN_CAMERA_ADAPTIVE_ZOOM": "1",
                     "RETURNSCAN_CAMERA_CROP_MODE": "black",
+                    "RETURNSCAN_CAMERA_TRAY_QUADS": '{"1":[[0.16,0.10],[0.90,0.10],[0.90,0.86],[0.16,0.86]]}',
                 },
             ),
             patch.dict("sys.modules", {"picamera2": types.SimpleNamespace(Picamera2=Camera)}),

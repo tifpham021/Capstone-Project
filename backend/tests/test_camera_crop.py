@@ -1,8 +1,9 @@
 """Exercise crop coverage and conservative fallback on synthetic tray scenes."""
 
+import cv2
 import numpy as np
 import pytest
-from backend.camera_crop import adaptive_crop, black_tray_bounds, object_bounds
+from backend.camera_crop import adaptive_crop, black_tray_bounds, object_bounds, parse_tray_quads
 
 
 @pytest.mark.parametrize("value", [40, 230])
@@ -85,7 +86,7 @@ def test_black_crop_keeps_detached_piece_and_dim_outline():
     assert 0 < y0 < 360 < 620 < y1 < frame.shape[0]
 
 
-@pytest.mark.parametrize("scene", ["empty", "low contrast", "touching edge", "unstable border"])
+@pytest.mark.parametrize("scene", ["empty", "low contrast", "touching edge", "no apparent tray"])
 def test_black_crop_keeps_full_frame_when_foreground_is_uncertain(scene):
     frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
     if scene == "low contrast":
@@ -93,7 +94,38 @@ def test_black_crop_keeps_full_frame_when_foreground_is_uncertain(scene):
     elif scene == "touching edge":
         frame[260:410, :120] = 105
         frame[480:650, 400:700] = 125
-    elif scene == "unstable border":
-        frame[:35, :] = 65
-        frame[480:650, 400:700] = 125
+    elif scene == "no apparent tray":
+        frame[:, :] = 125
+        frame[460:560, 500:560] = 18
     assert adaptive_crop(frame) is frame
+
+
+@pytest.mark.parametrize("outside", [(250, 250, 250), (0, 220, 110), (210, 1, 1)])
+def test_black_crop_ignores_clutter_outside_tray(outside):
+    frame = np.full((960, 1280, 3), outside, dtype=np.uint8)
+    corners = np.array([[259, 181], [1001, 221], [1117, 813], [121, 849]], np.int32)
+    cv2.fillConvexPoly(frame, corners, (18, 18, 18))
+    frame[510:690, 370:555] = (83, 92, 108)
+    frame[420:447, 630:646] = (70, 70, 70)
+    frame[420:680, 30:100] = (0, 0, 255)
+    x0, y0, x1, y1 = black_tray_bounds(frame)
+    assert 125 < x0 < 370 < 646 < x1 < 1100
+    assert 190 < y0 < 420 < 690 < y1 < 820
+
+
+def test_configured_tray_quad_excludes_clutter_connected_by_dark_background():
+    frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
+    frame[270:690, :155] = (0, 90, 230)
+    frame[410:545, 510:670] = (83, 92, 108)
+    quad = parse_tray_quads('{"1": [[0.16,0.18],[0.84,0.18],[0.84,0.86],[0.16,0.86]]}')[1]
+    assert adaptive_crop(frame) is frame
+    x0, y0, x1, y1 = black_tray_bounds(frame, tray_quad=quad)
+    assert 155 < x0 < 510 < 670 < x1 < 1280
+    assert 0 < y0 < 410 < 545 < y1 < 960
+
+
+def test_configured_tray_quad_keeps_full_frame_for_object_crossing_edge():
+    frame = np.full((960, 1280, 3), 18, dtype=np.uint8)
+    frame[410:545, 125:365] = (150, 150, 150)
+    quad = [[0.16, 0.18], [0.84, 0.18], [0.84, 0.86], [0.16, 0.86]]
+    assert adaptive_crop(frame, tray_quad=quad) is frame

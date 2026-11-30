@@ -19,12 +19,24 @@ RETURNSCAN_CAMERAS_ENABLED=1 RETURNSCAN_CAMERA_AUTO_SCAN=0 \
 python -m uvicorn backend.main:app --env-file backend/.env --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Pi capture uses adaptive cropping for a matte black tray by default. Leave a
-visible strip of the black surround at the edges of each camera view. The crop
-estimates the tray color and noise from those pixels in each capture, then
-bounds the foreground across the whole frame, including distinct pieces. It
-keeps the full frame if the border is unsuitable, the foreground has too little
-contrast, or a foreground component touches the image edge.
+Pi capture uses adaptive cropping for a matte black tray by default. Each
+camera looks for a large black tray around the center of the image. The crop
+samples the tray's inner rim and bounds the foreground inside the tray, including
+detached pieces. Pixels outside the detected or configured tray are excluded.
+It keeps the full frame if the tray is unclear, the item has too little
+contrast, or foreground reaches the edge of the search area.
+
+If other dark surfaces visually run into the tray, configure its four corners
+once for each affected camera. Enter the corners in order around the perimeter.
+Coordinates run from 0 to 1, measured from the top left of that camera's image.
+For example:
+
+```dotenv
+RETURNSCAN_CAMERA_TRAY_QUADS='{"0":[[0.15,0.20],[0.85,0.20],[0.90,0.85],[0.10,0.85]]}'
+```
+
+Only camera 0 uses these corners. Other cameras continue to locate the tray
+automatically. Update the corners if you move a camera or the tray.
 
 This needs no empty-tray capture and works independently of the product
 reference. The reference may show the product in a different position or from

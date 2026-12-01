@@ -240,7 +240,7 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
     <>
       <main id="main" className="inspection-page desktop-inspection-page">
         <section className="desktop-inspection-heading">
-          <div><h1>Identify &amp; inspect item</h1><p>Place the item in view, then use an order number or enrolled product to begin.</p></div>
+          <div><h1>Identify &amp; inspect item</h1><p>Place the item in view, then start with the customer’s order number or choose a product already saved in Enroll Product.</p></div>
           {onBack ? <button type="button" className="desktop-back-button" onClick={onBack} disabled={busy}>‹ Back</button> : null}
         </section>
 
@@ -280,7 +280,7 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
             <header>
               <span>Inspection</span>
               <h2>{complete ? 'Inspection complete' : busy ? 'Analyzing item' : 'Ready to scan'}</h2>
-              <p>{complete ? 'Review the results, then continue to the final decision.' : busy ? 'The capture is being compared with the product reference.' : 'Use an order number or choose an enrolled product to load the correct reference.'}</p>
+              {complete ? <p>Review the results, then continue to the final decision.</p> : busy ? <p>The capture is being compared with the product reference.</p> : null}
             </header>
 
             <section className={`desktop-order-summary${scanSource ? ' loaded' : ''}`} aria-label={productOnly ? 'Product summary' : 'Order summary'}>

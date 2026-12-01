@@ -247,8 +247,9 @@ RETURNSCAN_CAMERAS_ENABLED=1 RETURNSCAN_DEVICE=cpu \
 
 Enroll genuine references first using `/v1/products`. An empty catalog or unavailable
 model weights produces explicit per-camera errors. The first scan may download
-DINOv2 weights. Camera mode defaults to SIFT local matching to reduce Pi resource
-use; DINOv2 retrieval and patch comparison still run. Close other camera applications
+weights. Camera mode tries ALIKED/LightGlue before the SIFT fallback. An explicit
+`RETURNSCAN_CAMERA_LOCAL_BACKEND=sift` compares with SIFT and keeps DINOv2 for
+retrieval and patches. Close other camera applications
 before enabling this mode. Use exactly one server worker and avoid reload mode.
 
 Poll `GET /v1/cameras/status` (with `X-API-Key` if configured) for `status`, camera
@@ -275,29 +276,17 @@ python3 -m unittest backend.tests.test_cameras -v
 
 ### Normalized comparison views
 
-New scans show the selected reference and returned item as transparent PNGs.
-GrabCut isolates a single product from its background. Leave space around the
-product and use a contrasting background; failed segmentation is reported and
-retains the original background. With valid matching geometry, the returned item
-is warped into the reference perspective and both images share a crop and scale.
-Without a valid fit, each foreground is oriented independently; the UI explicitly
-reports that perspective alignment failed. This cannot reconstruct unseen sides.
-These display transformations do not change the existing confidence calculation.
+Each scan returns an enrolled reference and a return-side comparison image.
+U2Netp isolates the foreground. With a verified fit, the return is warped to the
+reference view and the discrepancy overlay marks local PatchCore and silhouette
+differences. Both ALIKED/LightGlue and SIFT can supply the verified fit. An
+inconclusive fit shows the reference and return separately and omits localized boxes.
 
-Only valid **ALIKED + LightGlue** matches with successful foreground isolation
-produce a discrepancy image. A single returned-item view boxes substantial
-changed/missing edges, with a small alignment tolerance and noise filtering.
-There is no color heatmap. SIFT and failed alignment still return normalized
-views, but do not produce discrepancy boxes. Lighting, reflections and imperfect
-segmentation can affect edge differences; these boxes require visual review.
-Set `RETURNSCAN_CAMERA_LOCAL_BACKEND=auto` to attempt LightGlue with SIFT fallback,
-or `aliked` to require LightGlue. The default Pi configuration uses `sift`.
-
-Responses include `normalized_reference_image_url`, `normalized_image_url`,
-`background_removed`, and `normalization_alignment`. `discrepancy_image_url` is
-nullable and `heatmap_image_url` is null for new results. Box coordinates use the
-448×448 normalized image (`region_coordinate_system=normalized_448x448`). Older
-saved images remain accessible through their original URLs.
+`reference_image_url` and `annotated_image_url` point to the matched 448×448
+views when alignment succeeds. `discrepancy_image_url` contains the same views
+side by side. `normalized_reference_image_url` and `normalized_image_url` are
+also available for clients that need the foreground cutouts. Region coordinates
+refer to the 448×448 comparison image (`aligned_letterbox_448x448`).
 
 ### Black iPhone 15 references
 
@@ -376,7 +365,7 @@ backend/.venv/bin/python -m unittest backend.tests.test_cameras backend.tests.te
 
 ### Rectangle alignment
 
-`RETURNSCAN_ALIGNMENT_METHOD=rectangle` (default) uses the foreground mask from
+`RETURNSCAN_ALIGNMENT_METHOD=rectangle` (optional) uses the foreground mask from
 existing local preprocessing and fits the reference and query outlines to a
 shared rectangle canvas. It tries four corner orientations and chooses the best
 spatial DINO patch agreement. The remote rectangle fitter retains detached pieces

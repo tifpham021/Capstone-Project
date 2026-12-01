@@ -84,7 +84,8 @@ def verify(client, image=None, **data):
 
 def test_health_and_openapi(configured):
     _, _, client = configured
-    assert client.get("/v1/health").status_code == 200
+    health = client.get("/v1/health").json()
+    assert health["decision_engine"] == "cv" and health["alignment_method"] == "features"
     paths = client.get("/openapi.json").json()["paths"]
     assert {
         "/v1/products",
@@ -113,6 +114,8 @@ def test_enrollment_and_roundtrip_result(configured):
     for url in [
         result["discrepancy_image_url"],
         result["heatmap_image_url"],
+        result["reference_image_url"],
+        result["annotated_image_url"],
         *result["diagnostic_image_urls"].values(),
     ]:
         image = client.get(url)
@@ -313,6 +316,22 @@ def test_failed_alignment_is_not_an_authenticity_decision(configured):
     assert not response["geometry"]["alignment_valid"]
     assert response["patchcore"]["method"] == "unaligned_nearest_neighbor"
     assert "aligned" not in response["diagnostic_image_urls"]
+    assert response["annotated_image_url"] is None
+    assert not response["discrepancy_regions"]
+
+
+def test_auto_uses_sift_when_aliked_cannot_align(configured, monkeypatch):
+    _, service, client = configured
+    assert enroll(client).status_code == 201
+    service.models.match = lambda *args: LocalMatch("ALIKED+LightGlue", 0, 0, 0, 0, 0, None)
+    monkeypatch.setattr(
+        "backend.service.sift_match",
+        lambda *args: LocalMatch("SIFT+MAGSAC++", 100, 90, 0.9, 0.8, 0.95, np.eye(3)),
+    )
+    result = verify(client).json()
+    assert result["geometry"]["backend"] == "SIFT+MAGSAC++"
+    assert result["geometry"]["alignment_valid"]
+    assert result["patchcore"]["method"] == "aligned_spatial"
 
 
 def test_auto_fallback_and_forced_aliked_error(configured, monkeypatch):
@@ -382,7 +401,9 @@ def test_decision_bounds():
     confidence, _, decision, _ = evaluate(1, 1, 0, True, True, Thresholds())
     assert confidence == 1
     assert decision == "consistent"
-    assert evaluate(1, 1, 0, False, True, Thresholds())[2] == "inconclusive"
+    _, _, decision, reasons = evaluate(1, 1, 0.5, False, True, Thresholds())
+    assert decision == "inconclusive"
+    assert len(reasons) == 1 and "alignment failed" in reasons[0]
     assert evaluate(1, 1, 0, True, False, Thresholds())[2] == "suspicious"
 
 

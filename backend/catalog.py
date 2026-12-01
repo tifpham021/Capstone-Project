@@ -20,6 +20,7 @@ IMAGE_ARTIFACTS = {
     "capture.png",
     "normalized.png",
     "normalized-reference.png",
+    "comparison-reference.png",
     "annotated.png",
     "reference-annotated.png",
     "heatmap.png",
@@ -95,8 +96,7 @@ class CatalogStore:
         ):
             raise ServiceError("Expected weight must be a finite positive number")
         if weight_tolerance_percent is not None and (
-            not math.isfinite(weight_tolerance_percent)
-            or not 0 <= weight_tolerance_percent <= 100
+            not math.isfinite(weight_tolerance_percent) or not 0 <= weight_tolerance_percent <= 100
         ):
             raise ServiceError("Weight tolerance must be between 0 and 100 percent")
         if expected_weight_g is None and weight_tolerance_percent is not None:
@@ -126,7 +126,9 @@ class CatalogStore:
                 "weight_tolerance_percent": (
                     weight_tolerance_percent
                     if expected_weight_g is not None and weight_tolerance_percent is not None
-                    else 5.0 if expected_weight_g is not None else None
+                    else 5.0
+                    if expected_weight_g is not None
+                    else None
                 ),
             }
             catalog["products"].append(product)
@@ -148,8 +150,7 @@ class CatalogStore:
         ):
             raise ServiceError("Expected weight must be a finite positive number")
         if weight_tolerance_percent is not None and (
-            not math.isfinite(weight_tolerance_percent)
-            or not 0 <= weight_tolerance_percent <= 100
+            not math.isfinite(weight_tolerance_percent) or not 0 <= weight_tolerance_percent <= 100
         ):
             raise ServiceError("Weight tolerance must be between 0 and 100 percent")
         decoded = [decode_image(data, self.settings) for data in images]

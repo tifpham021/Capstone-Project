@@ -1,30 +1,25 @@
 # Live camera inspection backend
 
-This is the functional **Scan item** workflow on `local-ui-rectangle-alignment-pi-ui`.
-The Pi's one/two-camera capture, stillness gate, job IDs and polling routes are
-preserved. GPT-6 Luna (reasoning off) is now the default decision engine.
-All Luna API requests use `service_tier: "priority"` to request Fast mode.
+Pi camera scans and uploaded images run through the same local computer vision
+pipeline. ALIKED and LightGlue establish the alignment, then frozen DINOv2
+ViT-S/14 features feed a PatchCore-style comparison and difference overlay.
 
 ## Pi setup
 
 ```bash
-git switch local-ui-rectangle-alignment-pi-ui
+git switch main
 git pull --ff-only
 python -m pip install -r backend/requirements.txt
-# Keep the camera settings in backend/.env and add:
-# OPENAI_API_KEY=...
-# RETURNSCAN_DECISION_ENGINE=luna
-# RETURNSCAN_OPENAI_MODEL=gpt-6-luna
-# RETURNSCAN_OPENAI_REASONING=none
 RETURNSCAN_CAMERAS_ENABLED=1 RETURNSCAN_CAMERA_AUTO_SCAN=0 \
+RETURNSCAN_ALIGNMENT_METHOD=features RETURNSCAN_CAMERA_LOCAL_BACKEND=auto \
 python -m uvicorn backend.main:app --env-file backend/.env --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 Pi inspection images use an adaptive crop around the central product by default.
 The detector is tuned to dark/white products on the current metal table. It adds
 padding and preserves the full frame when no suitable object is found. Crops
-retain native resolution; the same cropped view is sent to Luna and displayed
-with its box overlays. Uploads and references are unaffected. Stillness detection
+retain native resolution. The cropped frame is the source for the comparison
+and its evidence images. Stillness detection
 continues to observe the full frame. Set `RETURNSCAN_CAMERA_ADAPTIVE_ZOOM=0` to
 disable cropping, then restart the backend. This replaces the former fixed
 `RETURNSCAN_CAMERA_ZOOM` setting, which is no longer used.
@@ -35,12 +30,12 @@ Camera setup remains `RETURNSCAN_CAMERAS_ENABLED=1`, `RETURNSCAN_CAMERA_IDS=0,1`
 OpenCV capture requirements still apply. Unavailable cameras are skipped if
 another can start. Order-based scans use the order's product instead of the
 station-wide `RETURNSCAN_CAMERA_PRODUCT_ID`. That setting still applies to legacy
-scans without an order. Do not enable an automatic paid scan loop unless desired.
+scans without an order.
 
-Luna inference uses the OpenAI API; it needs outbound internet and a server-side
-key on the **machine running this backend**. It does not need a local GPU,
-segmentation, alignment, DINO or LightGlue. Captured/reference images leave
-the backend for the comparison request, which sets `store=false`.
+The first comparison downloads model weights, unless you supply a prefilled
+`RETURNSCAN_MODEL_CACHE`. Subsequent comparisons run on the station with cached
+weights. Install `requirements.txt` on the backend machine. The Pi runs on CPU;
+cold model loading and inference can take longer than on the laptop.
 
 ## Frontend on the same Pi
 
@@ -90,28 +85,16 @@ response. `weight` contains expected/measured grams, signed differences, toleran
 is queued, so later database edits cannot change an in-progress scan. Calls without
 a JSON body remain supported for existing camera clients, without an order/weight check.
 
-Results include `verdict`, `verdict_confidence`, five flags, discrepancies with
-normalized 0–1000 boxes, the selected reference index and stage latency. Flags
-are damage, different item, missing parts, counterfeit evidence and insufficient
-visual evidence; each contains status (present/absent/unknown), confidence and evidence.
-`summary` and `limitations` are omitted.
+Results include the visual decision, ALIKED/LightGlue or SIFT geometry, the
+PatchCore-style anomaly score, and stage latency. The UI displays the enrolled
+reference next to the aligned return with observed differences marked. Failed
+alignment yields an inconclusive result with an informational score and no
+localized difference boxes.
 
-The frontend uses `reference_image_url` and `annotated_image_url`. Also available:
-`original_image_url`, `annotated_reference_image_url` and a side-by-side
-`discrepancy_image_url`. These are `/v1/results/{request_id}/*.png` paths served
-through the same authenticated proxy. Numbered boxes correspond to the listed
-discrepancies. `geometry`, `patchcore` and `heatmap_image_url` are null for Luna.
-
-Confidence describes the model's assessment, including a rejection; it is not
-a visual-match percentage or a calibrated authenticity probability. Unknown
-condition/identity flags require review. The reviewer makes the final return decision.
-Provider failure gives a per-camera error; no CV score is silently substituted.
-
-Existing product enrollment, barcode/expected-product comparison, reference
-replacement and batch routes remain available. Luna compares up to eight
-reference views and picks the closest one for localization. Without an explicit
-product, catalog identification uses one reference per product (maximum 20 products)
-in an additional API request.
+Available image URLs include `reference_image_url`, `annotated_image_url`,
+`capture_image_url`, and `discrepancy_image_url` (a side-by-side comparison).
+The URLs are served through the same authenticated proxy. See the
+[CV reference](README-CV.md) for enrollment, uploads, batches, and tuning.
 
 ## Orders and return records
 
@@ -127,11 +110,13 @@ For compatibility, an older Pi client's `GET /v1/orders/{id}` can still return a
 camera order if that ID has no record in the main database. New Pi clients use
 `/v1/cameras/orders/{id}` directly.
 
-## Legacy local CV
+## Alignment options
 
-Set `RETURNSCAN_DECISION_ENGINE=cv` and install `backend/requirements-cv.txt`
-to use the previous engine. See [legacy documentation](README-CV.md).
-The old normalized images/metrics remain supported in the frontend for that engine.
+Set `RETURNSCAN_CAMERA_LOCAL_BACKEND=auto` to try ALIKED/LightGlue first and
+fall back to SIFT when necessary. `aliked` requires ALIKED/LightGlue and `sift`
+uses only SIFT. Upload clients use the equivalent `local_backend` field.
+The default `RETURNSCAN_ALIGNMENT_METHOD=features` uses these feature matches.
+Use `rectangle` only when you specifically want outline-only normalization.
 
 ## Checks
 
@@ -143,5 +128,5 @@ npm run build
 ```
 
 Camera tests use fake Picamera2 devices to cover one/two-camera capture and
-missing-camera fallback. Provider tests cover the real request schema, flags,
-boxes, PNG delivery and API failure behavior without spending API credits.
+missing-camera fallback. CV contract tests exercise alignment, fallback,
+scoring, and image delivery with deterministic fixtures.

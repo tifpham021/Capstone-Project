@@ -157,15 +157,17 @@ def test_reference_seed_supplies_the_demo_iphone15_when_missing():
 def test_product_only_scan_uses_enrolled_product_metadata(tmp_path):
     class ProductVerifier(Verifier):
         def products(self):
-            return [{
-                "id": "mouse",
-                "name": "Wireless mouse",
-                "sku": "MOUSE-1",
-                "barcode": None,
-                "reference_count": 3,
-                "expected_weight_g": 85.0,
-                "weight_tolerance_percent": 5.0,
-            }]
+            return [
+                {
+                    "id": "mouse",
+                    "name": "Wireless mouse",
+                    "sku": "MOUSE-1",
+                    "barcode": None,
+                    "reference_count": 3,
+                    "expected_weight_g": 85.0,
+                    "weight_tolerance_percent": 5.0,
+                }
+            ]
 
     verifier = ProductVerifier()
     sensor = FixedSensor(86)

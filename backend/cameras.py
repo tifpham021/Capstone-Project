@@ -59,7 +59,7 @@ class CameraMonitor:
         self.fraction = self._number("RETURNSCAN_CAMERA_MOTION_FRACTION", 0.015)
         if self.fraction >= 1:
             raise ValueError("Camera motion fraction must be less than 1")
-        self.local_backend = os.getenv("RETURNSCAN_CAMERA_LOCAL_BACKEND", "sift")
+        self.local_backend = os.getenv("RETURNSCAN_CAMERA_LOCAL_BACKEND", "auto")
         if self.local_backend not in {"auto", "sift", "aliked"}:
             raise ValueError("Invalid camera local backend")
         self.expected = os.getenv("RETURNSCAN_CAMERA_PRODUCT_ID") or None
@@ -275,7 +275,7 @@ class CameraMonitor:
                                 from backend.camera_crop import adaptive_crop
 
                                 # The verifier saves this exact framing for the UI
-                                # and uses it for both Luna input and box overlays.
+                                # and uses it as the source for comparison and overlays.
                                 frame = adaptive_crop(frame)
                             ok, encoded = cv2.imencode(
                                 ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92]

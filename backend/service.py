@@ -67,6 +67,13 @@ def evaluate(similarity, geometry, anomaly, alignment_valid, identity_consistent
     )
     # Matchability establishes whether comparison is meaningful, not authenticity.
     confidence = float(np.clip(0.15 * retrieval + 0.85 * normality, 0, 1))
+    if not alignment_valid:
+        return (
+            confidence,
+            normality,
+            "inconclusive",
+            ["View alignment failed; retake a photo closer to a reference view."],
+        )
     reasons = []
     if not identity_consistent:
         reasons.append("Retrieved identity disagrees with the claimed product.")
@@ -76,11 +83,7 @@ def evaluate(similarity, geometry, anomaly, alignment_valid, identity_consistent
         reasons.append("Local appearance differences exceed the demo threshold.")
     if confidence < thresholds.min_combined_score:
         reasons.append("Combined visual-match score is below the demo threshold.")
-    if not alignment_valid:
-        reasons.append("View alignment failed; retake a photo closer to a reference view.")
-        decision = "inconclusive"
-    else:
-        decision = "suspicious" if reasons else "consistent"
+    decision = "suspicious" if reasons else "consistent"
     if not reasons:
         reasons.append("Identity, geometry and local appearance agree with the reference images.")
     return confidence, normality, decision, reasons
@@ -90,13 +93,15 @@ def render_discrepancies(reference, aligned, valid_mask, heat, threshold, alignm
     """Absolute anomaly scale: a perfect match does not get artificial red patches."""
     boxed, valid = letterbox(aligned, valid_mask)
     expanded = cv2.resize(heat, (IMAGE_SIZE, IMAGE_SIZE), interpolation=cv2.INTER_NEAREST)
-    intensity = np.clip((expanded - threshold) / max(0.60 - threshold, 0.10), 0, 1) * valid
+    # A pose-independent score cannot locate differences on the reference.
+    visible = valid if alignment_valid else np.zeros_like(valid)
+    intensity = np.clip((expanded - threshold) / max(0.60 - threshold, 0.10), 0, 1) * visible
     rgb = np.asarray(boxed).astype(np.float32)
     alpha = (intensity * 0.65)[..., None]
     overlay = Image.fromarray(
         (rgb * (1 - alpha) + np.array([240, 45, 35]) * alpha).astype(np.uint8)
     )
-    mask = ((expanded > threshold) & (valid > 0)).astype(np.uint8)
+    mask = ((expanded > threshold) & (visible > 0)).astype(np.uint8)
     count, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     regions = []
     draw = ImageDraw.Draw(overlay)
@@ -264,6 +269,24 @@ class VerificationService(CatalogStore):
         geometry = LocalMatch("rectangle", 0, 0, 0, 0, 0, None, rejection_reason=reason)
         return references[0], geometry, (image, mask, False, None, None), {}, attempted
 
+    def _feature_matches(self, image, mask, references, backend):
+        query_local = self.models.local_features(image, mask) if backend == "aliked" else None
+        attempts = []
+        for ref in references:
+            if backend == "aliked":
+                if ref.local is None:
+                    ref.local = self.models.local_features(ref.image, ref.mask)
+                match = self.models.match(
+                    ref.local, query_local, ref.image.size, ref.mask, mask, image.size
+                )
+            else:
+                match = sift_match(ref.image, image, ref.mask, mask)
+            alignment = align_foreground(image, match.homography, ref.image, mask, ref.mask)
+            attempts.append((ref, match, alignment))
+            if alignment[2]:
+                break
+        return attempts
+
     def verify(self, image_bytes, *, expected_product_id=None, barcode=None, local_backend="auto"):
         if expected_product_id and barcode:
             raise ServiceError("Supply expected_product_id or barcode, not both")
@@ -383,61 +406,29 @@ class VerificationService(CatalogStore):
                     "Rectangle alignment normalizes foreground outlines; internal feature correspondence is not verified."
                 )
             else:
-                matches: list[tuple[Reference, LocalMatch]] = []
+                attempts = []
                 if local_backend != "sift":
                     try:
-                        query_local = self.models.local_features(image, query_mask)
-                        for ref in ordered_refs:
-                            if ref.local is None:
-                                ref.local = self.models.local_features(ref.image, ref.mask)
-                            geometry = self.models.match(
-                                ref.local,
-                                query_local,
-                                ref.image.size,
-                                ref.mask,
-                                query_mask,
-                                image.size,
-                            )
-                            matches.append((ref, geometry))
-                            if (
-                                geometry.homography is not None
-                                and align_foreground(
-                                    image, geometry.homography, ref.image, query_mask, ref.mask
-                                )[2]
-                            ):
-                                break
+                        attempts = self._feature_matches(image, query_mask, ordered_refs, "aliked")
                     except Exception as exc:
                         if local_backend == "aliked":
                             raise ServiceError(
                                 "ALIKED/LightGlue failed. Retry with local_backend=sift or check model setup.",
                                 503,
                             ) from exc
-                        LOG.warning("Falling back to SIFT", exc_info=True)
-                        matches = []
+                        LOG.warning("ALIKED/LightGlue could not run", exc_info=True)
+                if local_backend == "sift" or (
+                    local_backend == "auto"
+                    and not any(alignment[2] for _, _, alignment in attempts)
+                ):
+                    if local_backend == "auto":
                         warnings_list.append(
-                            "ALIKED/LightGlue unavailable; used SIFT + MAGSAC++ CPU fallback."
+                            "ALIKED/LightGlue did not yield a usable alignment; tried the SIFT + MAGSAC++ fallback."
                         )
-                if not matches:
-                    for ref in ordered_refs:
-                        geometry = sift_match(ref.image, image, ref.mask, query_mask)
-                        matches.append((ref, geometry))
-                        if (
-                            geometry.homography is not None
-                            and align_foreground(
-                                image, geometry.homography, ref.image, query_mask, ref.mask
-                            )[2]
-                        ):
-                            break
-                evaluated = [
-                    (
-                        ref,
-                        match,
-                        align_foreground(image, match.homography, ref.image, query_mask, ref.mask),
-                    )
-                    for ref, match in matches
-                ]
+                    attempts += self._feature_matches(image, query_mask, ordered_refs, "sift")
+
                 ref, geometry, alignment = max(
-                    evaluated, key=lambda item: (item[2][2], item[1].score)
+                    attempts, key=lambda item: (item[2][2], item[1].score)
                 )
                 aligned, valid, alignment_valid, mask_iou, silhouette = alignment
                 alignment_valid = alignment_valid and foreground.valid
@@ -452,7 +443,7 @@ class VerificationService(CatalogStore):
                 )
                 if not alignment_valid:
                     aligned, valid, silhouette = image, query_mask, None
-                attempted = len(matches)
+                attempted = len({id(ref) for ref, _, _ in attempts})
                 comparison_reference = ref.image
             geometry_done = time.perf_counter()
             aligned_features = self.models.features(aligned, valid)
@@ -541,6 +532,7 @@ class VerificationService(CatalogStore):
             }
             if alignment_valid:
                 diagnostics["aligned"] = aligned
+                diagnostics["comparison-reference"] = letterbox(comparison_reference)[0]
             for label, diagnostic in diagnostics.items():
                 diagnostic.save(destination / f"{label}.png")
             if alignment_valid and self.settings.alignment_method == "rectangle":
@@ -572,6 +564,13 @@ class VerificationService(CatalogStore):
                 confidence=confidence,
                 confidence_percent=round(confidence * 100, 2),
                 capture_image_url=f"{result_base}/original.png",
+                original_image_url=f"{result_base}/original.png",
+                reference_image_url=(
+                    f"{result_base}/comparison-reference.png"
+                    if alignment_valid
+                    else f"{result_base}/normalized-reference.png"
+                ),
+                annotated_image_url=f"{result_base}/heatmap.png" if alignment_valid else None,
                 normalized_reference_image_url=f"{result_base}/normalized-reference.png",
                 normalized_image_url=f"{result_base}/normalized.png",
                 background_removed=foreground.valid,

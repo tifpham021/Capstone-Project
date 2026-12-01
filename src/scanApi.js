@@ -6,6 +6,19 @@ export function artifactUrl(path) {
   return `${base}${path}`
 }
 
+export function scanEvidence(scan) {
+  const views = scan?.results || []
+  const flagged = views.find((view) => view.result?.decision === 'suspicious')
+  const inconclusive = views.find((view) => view.result?.decision === 'inconclusive')
+  const failed = views.find((view) => view.error)
+  const evidence = flagged || inconclusive || views.find((view) => view.result)
+  return {
+    verification: evidence?.result,
+    visualDecision: flagged ? 'suspicious' : inconclusive || failed ? 'inconclusive' : evidence?.result?.decision,
+    cameraError: failed ? `Camera ${failed.camera_id + 1}: ${failed.error}` : '',
+  }
+}
+
 export async function scanRequest(path, { timeoutMs = 15000, ...options } = {}) {
   const controller = new AbortController()
   const abort = () => controller.abort()

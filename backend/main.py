@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
@@ -18,6 +19,7 @@ from backend.database import create_session_factory
 from backend.orders import CameraOrder, OrderStore, ensure_demo_reference
 from backend.records import create_records_router
 from backend.schemas import BatchResponse, ProductSummary, VerificationResponse
+from backend.service import VerificationService
 
 LocalBackend = Literal["auto", "aliked", "sift"]
 
@@ -58,20 +60,9 @@ class BodyLimitMiddleware:
 
 def create_app(settings: Settings | None = None, service=None, session_factory=None) -> FastAPI:
     settings = settings or Settings.from_env()
-    create_default_service = service is None
-    if service is None:
-        if settings.decision_engine == "luna":
-            from backend.vision import LunaVerificationService
-
-            service = LunaVerificationService(settings)
-        elif settings.decision_engine == "cv":
-            from backend.service import VerificationService
-
-            service = VerificationService(settings)
-        else:
-            raise ValueError("RETURNSCAN_DECISION_ENGINE must be luna or cv")
     orders = OrderStore(settings.data_dir)
-    if create_default_service:
+    if service is None:
+        service = VerificationService(settings)
         ensure_demo_reference(service)
 
     @asynccontextmanager
@@ -88,15 +79,12 @@ def create_app(settings: Settings | None = None, service=None, session_factory=N
         finally:
             if monitor is not None:
                 await run_in_threadpool(monitor.stop)
-            client = getattr(service, "client", None)
-            if client is not None and hasattr(client, "close"):
-                client.close()
 
     app = FastAPI(
         lifespan=lifespan,
         title="ReturnScan Camera Inspection Backend",
         version="2.0.0",
-        description="Live Pi camera capture with Luna visual decisions and discrepancy boxes. Confidence is not an authenticity probability.",
+        description="Local ALIKED/LightGlue alignment and PatchCore-style discrepancy detection for uploads and Pi camera scans.",
     )
     app.state.verifier = service
     app.state.orders = orders
@@ -132,19 +120,9 @@ def create_app(settings: Settings | None = None, service=None, session_factory=N
             "status": "ok",
             "models_loaded": app.state.verifier.loaded,
             "alignment_method": settings.alignment_method,
-            "decision_engine": getattr(service, "engine", "cv"),
-            "model": settings.openai_model
-            if getattr(service, "engine", "cv") == "luna"
-            else "dinov2_vits14",
-            "reasoning_effort": settings.openai_reasoning
-            if getattr(service, "engine", "cv") == "luna"
-            else None,
-            "configured": bool(settings.openai_api_key)
-            if getattr(service, "engine", "cv") == "luna"
-            else True,
-            "device": "api"
-            if getattr(service, "engine", "cv") == "luna"
-            else str(service.models.device),
+            "decision_engine": "cv",
+            "model": "dinov2_vits14",
+            "device": str(service.models.device),
             "authentication_enabled": bool(settings.api_key),
         }
 
@@ -329,9 +307,11 @@ def create_app(settings: Settings | None = None, service=None, session_factory=N
         "/v1/results/{request_id}", response_model=VerificationResponse, dependencies=protected
     )
     def result(request_id: str):
-        import json
-
-        return json.loads(app.state.verifier.artifact(request_id, "result.json").read_text())
+        payload = json.loads(app.state.verifier.artifact(request_id, "result.json").read_text())
+        if payload.get("decision_engine", "cv") != "cv":
+            # Preserve historical evidence with its original score semantics.
+            return JSONResponse(payload)
+        return payload
 
     @app.get("/v1/results/{request_id}/{filename}", dependencies=protected)
     def result_image(request_id: str, filename: str):

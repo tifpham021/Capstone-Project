@@ -6,22 +6,10 @@ import './ObjectPages.css'
 
 const AUTO = '__auto__'
 
-const flagLabels = {
-  damage: 'Damage',
-  different_item: 'Different item',
-  missing_parts: 'Missing parts',
-  counterfeit_evidence: 'Counterfeit evidence',
-  insufficient_visual_evidence: 'Insufficient evidence',
-}
-
 const decisionCopy = {
   consistent: ['Match', 'The object is visually consistent with its enrolled references.', 'good'],
   suspicious: ['Review needed', 'Differences were found. Check the boxed areas below.', 'bad'],
   inconclusive: ['Inconclusive', 'The photo was not clear enough to decide. Try a sharper, closer shot.', 'warn'],
-}
-
-function percent(value) {
-  return Number.isFinite(value) ? `${Math.round(value * 100)}%` : '—'
 }
 
 export default function ScanObject({ initialProductId, embedded = false }) {
@@ -59,8 +47,8 @@ export default function ScanObject({ initialProductId, embedded = false }) {
 
   const noProducts = loaded && !loadError && products.length === 0
   const [title, summary, tone] = result ? (decisionCopy[result.decision] || decisionCopy.inconclusive) : []
-  const reference = artifactUrl(result?.annotated_reference_image_url || result?.reference_image_url)
-  const captured = artifactUrl(result?.annotated_image_url || result?.original_image_url)
+  const reference = artifactUrl(result?.reference_image_url || result?.normalized_reference_image_url)
+  const captured = artifactUrl(result?.annotated_image_url || result?.normalized_image_url || result?.capture_image_url)
   const stage = busy ? 'scanning' : result ? 'complete' : 'ready'
 
   const content = (
@@ -125,10 +113,12 @@ export default function ScanObject({ initialProductId, embedded = false }) {
                 <h2 id="scan-result-title">{title}</h2>
                 <p>{summary}</p>
               </div>
-              <div className="obj-score">
-                <strong>{Math.round(result.confidence_percent)}%</strong>
-                <small>model confidence</small>
-              </div>
+              {!result.score_is_informational && (
+                <div className="obj-score">
+                  <strong>{Math.round(result.confidence_percent)}%</strong>
+                  <small>visual match</small>
+                </div>
+              )}
             </header>
 
             {reference || captured ? (
@@ -142,32 +132,12 @@ export default function ScanObject({ initialProductId, embedded = false }) {
               </div>
             ) : null}
 
-            {result.flags ? (
-              <ul className="obj-flags">
-                {Object.entries(flagLabels).map(([key, label]) => {
-                  const flag = result.flags[key]
-                  if (!flag) return null
-                  return (
-                    <li key={key} className={flag.status} title={flag.evidence}>
-                      <span aria-hidden="true">{flag.status === 'absent' ? '✓' : flag.status === 'present' ? '!' : '?'}</span>
-                      <p><strong>{label}</strong><small>{flag.status === 'absent' ? 'Not found' : flag.status === 'present' ? 'Found' : 'Unknown'} · {percent(flag.confidence)}</small></p>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : null}
-
-            {result.discrepancies?.length ? (
-              <ol className="obj-discrepancies">
-                {result.discrepancies.map((item, index) => (
-                  <li key={`${item.category}-${index}`}>
-                    <strong>{index + 1}. {flagLabels[item.category] || item.category}</strong>
-                    <span>{item.description}</span>
-                    <small>{percent(item.confidence)}</small>
-                  </li>
-                ))}
-              </ol>
-            ) : null}
+            {result.geometry && (
+              <p className="obj-muted">
+                {result.geometry.backend} · {result.geometry.alignment_valid ? 'Alignment verified' : 'Alignment inconclusive'}
+                {result.geometry.alignment_valid && ` · ${result.discrepancy_regions.length} difference regions`}
+              </p>
+            )}
 
             {[...(result.reasons || []), ...(result.warnings || [])].length ? (
               <ul className="obj-reasons">
@@ -176,7 +146,7 @@ export default function ScanObject({ initialProductId, embedded = false }) {
             ) : null}
 
             <p className="obj-muted">
-              Confidence is the model’s own assessment, not a calibrated authenticity probability.
+              The visual-match score is a guide for review.
               {Number.isFinite(result.latency_ms?.total) ? ` Processed in ${(result.latency_ms.total / 1000).toFixed(1)} s.` : ''}
             </p>
           </section>

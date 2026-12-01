@@ -1,4 +1,4 @@
-"""Default rectangle path, including orientation and real image/mask warping."""
+"""Explicit rectangle path, including orientation and real image/mask warping."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def patterned_object():
 
 @pytest.fixture
 def rectangle_api(tmp_path):
-    settings = Settings(data_dir=tmp_path)
+    settings = Settings(data_dir=tmp_path, alignment_method="rectangle")
     service = VerificationService(settings, SpatialModels(), SyntheticSegmenter())
     with TestClient(create_app(settings, service)) as client:
         reference = patterned_object()
@@ -79,7 +79,7 @@ def rectangle_api(tmp_path):
 
 
 @pytest.mark.parametrize("turns", [0, 1, 2, 3])
-def test_default_corrects_quarter_turns_without_local_feature_matches(rectangle_api, turns):
+def test_rectangle_corrects_quarter_turns_without_local_feature_matches(rectangle_api, turns):
     _, client, reference = rectangle_api
     query = reference.rotate(turns * 90, expand=True)
     response = client.post("/v1/verify", files={"file": ("q.png", encode(query), "image/png")})

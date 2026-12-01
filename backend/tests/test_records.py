@@ -181,7 +181,7 @@ def test_return_photos_and_cv_result_link(client):
             {
                 "confidence": 0.97,
                 "decision": "suspicious",
-                "decision_engine": "luna",
+                "decision_engine": "archived",
                 "compared_product": {"id": "drill-cd20"},
                 "identity_consistent": False,
             }
@@ -191,7 +191,7 @@ def test_return_photos_and_cv_result_link(client):
     assert linked.status_code == 201, linked.text
     result = client.get(f"/v1/returns/{case['id']}").json()["verifications"][-1]
     assert (result["decision_engine"], result["decision"], result["confidence"]) == (
-        "luna",
+        None,
         "suspicious",
         0.97,
     )

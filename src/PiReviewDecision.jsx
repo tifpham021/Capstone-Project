@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { artifactUrl } from './scanApi.js'
+import { artifactUrl, scanEvidence } from './scanApi.js'
 import { RETURN_STATUS } from './returnLifecycle.js'
 import './PiReviewDecision.css'
 
@@ -69,21 +69,20 @@ function ReviewDecision({ scan, returnCase, onBack, onSubmitDecision, reviewerNa
   const [feedback, setFeedback] = useState('')
   const isComplete = returnCase.status === RETURN_STATUS.COMPLETED
 
-  const resultEntry = scan?.results?.find((entry) => entry.result) || scan?.results?.[0]
-  const verification = resultEntry?.result
+  const { verification, visualDecision, cameraError } = scanEvidence(scan)
   const cameraImagePath = verification?.annotated_image_url
-    || verification?.original_image_url
     || verification?.normalized_image_url
+    || verification?.capture_image_url
   const cameraImage = artifactUrl(cameraImagePath)
-  const visualDecision = verification?.decision
-  const confidence = verification?.confidence_percent
+  const confidence = (visualDecision === 'inconclusive' || verification?.score_is_informational) ? null : verification?.confidence_percent
   const weight = scan?.weight
-  const visualReady = Boolean(verification)
+  const visualReady = Boolean(visualDecision)
   const weightReady = Boolean(weight)
   const visualNeedsReview = visualReady && visualDecision !== 'consistent'
   const weightNeedsReview = weightReady && !weight.within_tolerance
-  const firstWarning = verification?.warnings?.[0]
+  const firstWarning = cameraError
     || (visualNeedsReview ? verification?.reasons?.[0] : '')
+    || verification?.warnings?.[0]
     || (weightNeedsReview ? 'Measured weight is outside the expected tolerance.' : '')
   const reviewerCheck = firstWarning || 'Verify the item markings before approving.'
 
@@ -147,7 +146,7 @@ function ReviewDecision({ scan, returnCase, onBack, onSubmitDecision, reviewerNa
               <div className="review-results-panel">
                 <header>
                   <span>Analysis results</span>
-                  <small>AI results are advisory</small>
+                  <small>Visual checks are advisory</small>
                 </header>
 
                 <section className={`review-result-row ${evidenceTone(visualReady, visualNeedsReview)}`}>

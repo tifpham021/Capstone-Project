@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { artifactUrl, scanRequest } from './scanApi.js'
+import { artifactUrl, scanEvidence, scanRequest } from './scanApi.js'
 import useProducts from './useProducts.js'
 import ScanLoadingOverlay from './ScanLoadingOverlay.jsx'
 import './PiItemInspection.css'
@@ -70,17 +70,14 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
   const complete = scan?.status === 'complete'
   const failed = Boolean(error || scan?.error || scan?.status === 'error')
   const stage = busy ? 'scanning' : complete ? 'complete' : 'ready'
-  const resultEntry = scan?.results?.find((entry) => entry.result) || scan?.results?.[0]
-  const verification = resultEntry?.result
+  const { verification, visualDecision, cameraError } = scanEvidence(scan)
   const cameraImagePath = verification?.annotated_image_url
-    || verification?.original_image_url
     || verification?.normalized_image_url
+    || verification?.capture_image_url
   const cameraImage = artifactUrl(cameraImagePath)
-  const referenceImagePath = verification?.annotated_reference_image_url
-    || verification?.reference_image_url
+  const referenceImagePath = verification?.reference_image_url
     || verification?.normalized_reference_image_url
   const referenceImage = artifactUrl(referenceImagePath)
-  const visualDecision = verification?.decision
   const photoCount = scan?.results?.length || 0
   const scanSource = scan?.order || scan?.product
   const productOnly = Boolean(scan?.product)
@@ -228,7 +225,7 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
                     <a href={cameraImage} target="_blank" rel="noreferrer" aria-label="Open captured item image">
                       <img src={cameraImage} alt="Captured returned item" />
                     </a>
-                    <figcaption>Captured</figcaption>
+                    <figcaption>{verification?.annotated_image_url ? 'Aligned comparison' : 'Captured'}</figcaption>
                   </figure>
                 </div>
               ) : cameraImage ? (
@@ -276,7 +273,7 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
             <div className="desktop-analysis-heading">
               <span>Analysis results</span>
               <h2 id="analysis-heading">{complete ? decisionLabel(scan?.decision || visualDecision) : busy ? 'Analysis in progress' : 'Waiting to scan'}</h2>
-              {complete && Number.isFinite(verification?.confidence_percent) && <strong>{verification.confidence_percent.toFixed(1)}% confidence</strong>}
+              {complete && visualDecision !== 'inconclusive' && !verification?.score_is_informational && Number.isFinite(verification?.confidence_percent) && <strong>{verification.confidence_percent.toFixed(1)}% visual match</strong>}
             </div>
             <div className="desktop-analysis-checks">
               <div className={complete && scan?.weight ? (scan.weight.within_tolerance ? 'pass' : 'review') : ''}>
@@ -292,7 +289,8 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
                 <p><strong>Camera capture</strong><small>{complete && photoCount ? `${photoCount} view${photoCount === 1 ? '' : 's'} saved` : 'Waiting for scan'}</small></p>
               </div>
             </div>
-            {(error || scan?.error) && <p className="scan-error desktop-inline-error" role="alert">{error || scan.error}</p>}
+            {complete && verification?.score_is_informational && <p className="scan-error desktop-inline-error">Alignment could not be verified. Capture a view closer to a reference photo.</p>}
+            {(error || scan?.error || cameraError) && <p className="scan-error desktop-inline-error" role="alert">{error || scan?.error || cameraError}</p>}
           </section>
         </section>
       </main>

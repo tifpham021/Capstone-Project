@@ -172,7 +172,7 @@ class VerificationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     request_id: str
     confidence: float
-    decision_engine: str | None
+    decision_engine: Literal["cv"] | None
     decision: str
     compared_product_id: str
     identity_consistent: bool
@@ -254,7 +254,7 @@ def verification_out(v: Verification, data_dir: Path) -> VerificationOut:
     result_path = data_dir / "results" / v.request_id / "result.json"
     try:
         result = json.loads(result_path.read_text(encoding="utf-8"))
-        engine = result.get("decision_engine", "cv")
+        engine = "cv" if result.get("decision_engine", "cv") == "cv" else None
     except (OSError, ValueError):
         engine = None
     base = f"/v1/results/{v.request_id}"

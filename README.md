@@ -17,7 +17,7 @@ The project has three parts:
  React UI (port 5173) ──Vite proxy──▶ FastAPI backend (port 8000)
                                       ├─ /v1/cameras          → Pi capture and demo order DB
                                       ├─ /v1/orders, /v1/returns → records DB and saved evidence
-                                      └─ /v1/products, /v1/verify → Luna or local CV
+                                      └─ /v1/products, /v1/verify → local CV
 ```
 
 ## Quick start
@@ -36,8 +36,8 @@ python -m venv backend/.venv
 source backend/.venv/bin/activate
 # Windows (Git Bash):  source backend/.venv/Scripts/activate
 # Windows (PowerShell): backend\.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements-cv.txt
-RETURNSCAN_DECISION_ENGINE=cv python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 **2. Demo data** (in another terminal with the venv active, once the API is up):
@@ -128,7 +128,7 @@ The desktop UI uses the database for all four steps of a return:
 
 **Verification API.** You enroll a product with 1–8 genuine reference photos
 (`POST /v1/products`). After that, `POST /v1/verify` compares a return photo with
-those references. With the CV engine selected, it returns:
+those references locally and returns:
 
 - a decision: `consistent`, `suspicious` or `inconclusive`
 - a visual-match confidence
@@ -144,10 +144,9 @@ examples, configuration (`RETURNSCAN_*` variables, API key, CORS) and tests.
 1. **Remove the background.** The default local foreground model is U2Netp.
 2. **Find the product.** DINOv2 ViT-S/14 features find the closest enrolled
    product and its most similar reference photo.
-3. **Line up the views.** By default, each cut-out's outline is fitted to a
-   rectangle and warped onto a common canvas. All four orientations are tried
-   and the best one is kept. ALIKED/LightGlue feature matching is an optional
-   alternative (`RETURNSCAN_ALIGNMENT_METHOD=features`).
+3. **Line up the views.** ALIKED finds local features, LightGlue pairs them,
+   and OpenCV estimates and checks the alignment. The default mode tries
+   SIFT if those features cannot establish a usable alignment.
 4. **Compare patches.** Nearby DINOv2 patches inside the product are compared,
    PatchCore-style. Outline differences are tracked separately.
 5. **Score.** Product similarity (15%) and patch similarity (85%) are combined
@@ -185,7 +184,6 @@ src/
 backend/
   main.py, cameras.py            FastAPI app and Pi camera jobs
   records.py, database.py       orders/returns routes and tables
-  vision.py                      Luna engine
   service.py, alignment.py, algorithms.py   CV engine
   seed.py, samples/             demo orders and the Owala reference photo
   tests/                        pytest suite

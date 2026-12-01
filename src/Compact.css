@@ -90,18 +90,61 @@
     padding: 10px 12px;
   }
 
+  .desktop-scan-card header > span {
+    display: none;
+  }
+
+  .desktop-scan-card header > p {
+    margin-top: 2px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+
   .desktop-order-summary {
-    min-height: 0;
+    height: 52px;
+    min-height: 52px;
+    flex: 0 0 auto;
+    overflow: hidden;
     margin-top: 8px;
     padding: 8px 10px;
   }
 
+  .desktop-order-summary.loaded {
+    height: 72px;
+    min-height: 72px;
+  }
+
+  .desktop-order-summary.loaded h3 {
+    margin: 3px 0 4px;
+    font-size: 12px;
+  }
+
+  .desktop-order-summary.loaded dl {
+    gap: 4px;
+  }
+
+  .desktop-order-empty {
+    min-height: 28px;
+  }
+
+  .desktop-live-scale {
+    flex: 0 0 auto;
+    gap: 4px 8px;
+    margin-top: 6px;
+    padding: 6px 8px;
+  }
+
+  .desktop-live-scale > button {
+    min-height: 30px;
+  }
+
   .desktop-scan-button {
-    margin-top: 8px;
+    min-height: 40px;
+    margin-top: 6px;
   }
 
   .desktop-scan-progress {
-    padding-top: 8px;
+    padding-top: 5px;
   }
 
   .desktop-analysis-card {

@@ -299,14 +299,15 @@ export default function ItemInspection({ onBack, onContinue, scan, onScanChange,
               )}
             </section>
 
-            <section className="desktop-order-summary loaded" aria-label="Live scale">
-              <h3>Live scale {liveWeight?.sensor_mode === 'demo' ? '(demo)' : '(HX711)'}</h3>
-              <p aria-live="polite">{scaleError || formatWeight(liveWeight?.measured_weight_g)}</p>
-              {liveWeight?.raw != null && !liveWeight.calibrated && <p>Raw: {liveWeight.raw} · Zero: {liveWeight.offset}</p>}
+            <section className="desktop-live-scale" aria-label="Live scale">
+              <div className="desktop-live-scale-heading">
+                <span>Live scale {liveWeight?.sensor_mode === 'demo' ? '(demo)' : '(HX711)'}</span>
+                <strong aria-live="polite">{scaleError || formatWeight(liveWeight?.measured_weight_g)}</strong>
+              </div>
               <button type="button" onClick={tareScale} disabled={busy || taring || liveWeight?.sensor_mode !== 'hx711'}>{taring ? 'Zeroing…' : 'Tare empty scale'}</button>
-              <small>Remove the item before taring. Scan results keep the weight measured at capture.</small>
+              <small>{liveWeight?.raw != null && !liveWeight.calibrated ? `Raw: ${liveWeight.raw} · Zero: ${liveWeight.offset}` : 'Remove the item before taring.'}</small>
             </section>
-            {scan?.weight_error && <p role="alert">Weight check unavailable: {scan.weight_error}</p>}
+            {scan?.weight_error && <p className="desktop-scale-error" role="alert">Weight check unavailable: {scan.weight_error}</p>}
 
             <button type="button" className="desktop-scan-button" disabled={busy} onClick={openOrderDialog}>
               <span aria-hidden="true">{complete ? '↻' : '⌁'}</span>

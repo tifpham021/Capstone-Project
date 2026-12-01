@@ -1407,7 +1407,7 @@
 }
 
 .desktop-order-summary {
-  min-height: 88px;
+  min-height: 78px;
   margin-top: 10px;
   padding: 10px 12px;
   border: 1px solid #dbe3ee;
@@ -1466,7 +1466,7 @@
 }
 
 .desktop-order-empty {
-  min-height: 54px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1492,13 +1492,84 @@
   font-size: 12px;
 }
 
+.desktop-live-scale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid #dbe3ee;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.desktop-live-scale-heading {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.desktop-live-scale-heading > span {
+  color: #7b8495;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.desktop-live-scale-heading > strong {
+  overflow: hidden;
+  color: #27324a;
+  font-size: 12px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-live-scale > button {
+  min-width: 104px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #344054;
+  background: #fff;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.desktop-live-scale > button:hover:not(:disabled) {
+  border-color: #9eb3ef;
+  background: #f4f7ff;
+}
+
+.desktop-live-scale > small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: #8a94a6;
+  font-size: 9px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-scale-error {
+  margin: 6px 0 0;
+  color: #b42318;
+  font-size: 10px;
+  line-height: 1.25;
+}
+
 .desktop-scan-button {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 8px;
   border: 1px solid #4169e1;
   color: #fff;
   background: #4169e1;
@@ -1515,10 +1586,7 @@
 }
 
 .desktop-scan-card > small {
-  margin-top: 5px;
-  color: #7b8495;
-  font-size: 10px;
-  text-align: center;
+  display: none;
 }
 
 .desktop-scan-progress {
